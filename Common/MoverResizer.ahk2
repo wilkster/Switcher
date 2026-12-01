@@ -9,7 +9,7 @@
 ; BUG - not working if primary monitor is on right (negative pixels on left)
 ;--------------------------------------------------------------------------------------------
 #Include dllFactory.ahk2            ; Common files, mostly dllcall window related
-#Include monitors.ahk2              ; Class for handling multiple monitors
+#Include Monitors.ahk2             ; Class for handling multiple monitors
 
 WindowMouseDragResize(button) {
    Static SIZEALL             := 0x7f86

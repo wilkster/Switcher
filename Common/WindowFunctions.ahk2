@@ -11,7 +11,7 @@
 #Include Structures.ahk2
 #Include dllFactory.ahk2
 #Include StopWatch.ahk2
-#Include Monitors.ahk2
+; Don't include Monitors.ahk2 here: Monitors includes this file, so it would be circular
 
 ; Global IgnoreWindows := Map()
 ; IgnoreWindows["Ghost"] := 1
@@ -226,24 +226,7 @@ MinWinNoActivate(hWnd, whatNext := 0) {
       DllCall("User32.dll\ShowWindow", "Ptr", hWnd, "UInt", SW_SHOWMINNOACTIVE)
    }
 }
-/**
- * Maximize a window, but don't bring it to the foreground
- * @param Window Handle
- * @returns Nothing
- */
-MaxWinNoActivate(hWnd) {
-   mnInfo := stMONITORINFOEX()
-   GetMonitorInfo(monInfo.MonitorNearWindow(hWnd), mnInfo)
-   ogStyle := GetWindowLong(hWnd, GWL_STYLE)
-   SetWindowLong(hWnd, GWL_STYLE, (ogStyle | WS_MAXIMIZE) & (~WS_MINIMIZE)) ; Trigger max size, SWP_FRAMECHANGED will make it happen
-   ; Position full screen and set maximize style in one step
-   res := SetWindowPos(hWnd,
-      mnInfo.rcwork.left,
-      mnInfo.rcwork.top,
-      mnInfo.rcwork.width,
-      mnInfo.rcwork.height,
-      SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOZORDER)
-}
+; MaxWinNoActivate moved to Monitors.ahk2 (it needs monInfo)
 
 DumpWindowCoords(hWnd) {
    DllCall("User32.dll\GetWindowPlacement", "Ptr", hWnd, stWINDOWPLACEMENT.Ptr, &wp)

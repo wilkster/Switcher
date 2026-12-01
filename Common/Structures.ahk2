@@ -6,7 +6,7 @@
  * @date 2024/02/17
  * @version 1.0.0
  ***********************************************************************/
-#include dllFactory.ahk2
+; No includes: dllFactory includes this file, so including it back would be circular
 /**** D A T A    T Y P E S
  *    i8, i16, Int32 and i64 are signed integers, with Int32 being 32-bit.
  *    UInt8, u16, UInt32 and u64 are unsigned integers, with UInt32 being 32-bit.

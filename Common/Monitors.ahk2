@@ -598,5 +598,24 @@ Class dxva2 {
    }
 }
 GetMonitorInfo(toId, mnInfo) => DllCall("GetMonitorInfo", "ptr", toID, "ptr", mnInfo)
+/**
+ * Maximize a window, but don't bring it to the foreground
+ * (moved here from WindowFunctions.ahk2 so that file doesn't need to include this one)
+ * @param Window Handle
+ * @returns Nothing
+ */
+MaxWinNoActivate(hWnd) {
+   mnInfo := stMONITORINFOEX()
+   GetMonitorInfo(monInfo.MonitorNearWindow(hWnd), mnInfo)
+   ogStyle := GetWindowLong(hWnd, GWL_STYLE)
+   SetWindowLong(hWnd, GWL_STYLE, (ogStyle | WS_MAXIMIZE) & (~WS_MINIMIZE)) ; Trigger max size, SWP_FRAMECHANGED will make it happen
+   ; Position full screen and set maximize style in one step
+   res := SetWindowPos(hWnd,
+      mnInfo.rcwork.left,
+      mnInfo.rcwork.top,
+      mnInfo.rcwork.width,
+      mnInfo.rcwork.height,
+      SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOZORDER)
+}
 
 dlog("Include File Loaded")

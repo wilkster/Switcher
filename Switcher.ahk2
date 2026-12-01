@@ -90,17 +90,26 @@ OnExit ExitHandler
 ;                          I N C L U D E S
 ; =====================================================================
 ; Switcher related files
+; Every file the app uses is listed here directly, in dependency order. Nested #Includes
+; inside these files are skipped by AutoHotkey as duplicates.
 #Include %A_ScriptDir%\Lib               ; Set Lib folder
-#Include ..\Common\dllFactory.ahk2       ; Various system calls
+; Shared libraries
+#Include ..\Common\Structures.ahk2       ; Native v2.1 Struct definitions
+#Include ..\Common\Constants.ahk2        ; Win32 constants
+#Include ..\Common\dllFactory.ahk2       ; Various system calls, logging, color helpers
+#Include ..\Common\StopWatch.ahk2        ; Timing utility
 #Include ..\Common\WindowFunctions.ahk2  ; Windowing related functions
-#Include ..\Common\classTrayCheck.ahk2
+#Include ..\Common\Monitors.ahk2         ; Multi-monitor info (monInfo)
+#Include ..\Common\MoverResizer.ahk2     ; Window move/resize/clamp
+#Include ..\Common\classTrayCheck.ahk2   ; Is the mouse over a taskbar
 ; Switcher Unique libraries
 #Include vda.ahk2                        ; virtual desktop accessor wrapper
+#Include UWPFunctions.ahk2               ; Functions related to UWP apps
 #Include classTaskViewSH.ahk2            ; Class for tracking and providing list of active windows
 #Include classDesktopMonitor.ahk2        ; Class to track desktop changes and update tray icon accordingly
 #Include windowToKey.ahk2                ; Bind keypad keys to windows
-#Include classGuiView.ahk2               ; Alt-Tab replacement GUI
-#Include UWPFunctions.ahk2               ; Functions related to UWP apps
+#Include Class_LV_Colors.ahk2            ; ListView custom colors
+#Include classGUIView.ahk2               ; Alt-Tab replacement GUI
 dlog("All Include Files Loaded")
 ; =====================================================================
 ;                          G L O B A L  O B J E C T S
@@ -314,7 +323,7 @@ IdleWatcher(*) {
       ; debug("Switcher Empty Working Set")
    }
 }
-SetTimer(IdleWatcher, 60000)
+; SetTimer(IdleWatcher, 60000)
 PruneMemory()
 
 Suspend(0)

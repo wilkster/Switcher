@@ -16,6 +16,7 @@
 */
 #Include ..\common\dllFactory.ahk2            ; Common files, mostly dllcall window related
 #Include ..\common\WindowFunctions.ahk2     ; Window Related Functions
+#Include ..\common\Constants.ahk2
 #Include UWPFunctions.ahk2
 ; #Include StopWatch.ahk2             ; Timing functions for debugging
 #Include vda.ahk2                   ; virtual desktop accessor wrapper
@@ -41,7 +42,6 @@ Class clsTaskView {
       this.arrayTasks      := Array() ; Public list of handles in tab-order
       this.arrayHookOrder  := Array()  ; Window tracking in correct order
       this.mapHookChildren := Map() ; hash to hold the child windows for specific window types
-      this.pidAppCache     := Map()     ; mapping of the PID to the true UWP appname
       ; Blank GUI to allow task switching
       this.MyGui := Gui("-Caption +ToolWindow")
       ; child window callback
@@ -661,7 +661,6 @@ Class clsTaskView {
          13, "HSHELL_WINDOWREPLACED", 14, "HSHELL_WINDOWREPLACING", 15, "HSHELL_HIGHBIT", 16, "HSHELL_FLASH",
          17, "HSHELL_RUDEAPPACTIVATED")
 
-      Static pidMap                     := Map()
       Static HSHELL_WINDOWCREATED       := 1,  ;A top-level,                                         unowned window has been created. The window exists when the system calls this hook.
              HSHELL_WINDOWDESTROYED     := 2,  ;A top-level,                                         unowned window is about to be destroyed. The window still exists when the system calls this hook.
              HSHELL_ACTIVATESHELLWINDOW := 3,
@@ -887,6 +886,17 @@ Class clsTaskView {
             }
          }
       }
+      ; Explorer tabs and MDI child windows get icon cache entries but never send
+      ; HSHELL_WINDOWDESTROYED, so clearIconHandle never runs for them. Drop any entry
+      ; whose handle no longer exists. IsWindow (not WinExist) also works for child
+      ; windows and ignores DetectHiddenWindows. Collect first: can't delete while enumerating.
+      dead := []
+      For hwnd in this.hWndTohIcon {
+         If !IsWindow(hwnd)
+            dead.Push(hwnd)
+      }
+      For hwnd in dead
+         this.clearIconHandle(hwnd)
       Return index
    }
 }

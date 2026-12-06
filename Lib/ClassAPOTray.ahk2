@@ -54,7 +54,7 @@ Class APOTrayMenu {
          fObject := FileOpen(APOTrayMenu.ConfigFile, "w")
          fObject.Write(What)
          fObject.Close()
-         SetTimer(TrayTip, 1000)
+         SetTimer(TrayTip, -1000)
       } Else {
          MsgBox("No pre-existing APO Config File!")
       }

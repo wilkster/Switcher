@@ -6,7 +6,6 @@
 
 ; TO use, assign to modified mouse button like below
 ; #LButton::WindowMouseDragResize("LButton")
-; BUG - not working if primary monitor is on right (negative pixels on left)
 ;--------------------------------------------------------------------------------------------
 #Include dllFactory.ahk2            ; Common files, mostly dllcall window related
 #Include Monitors.ahk2             ; Class for handling multiple monitors
@@ -33,15 +32,6 @@ WindowMouseDragResize(button) {
    WinGetPos(&wx, &wy, &ww, &wh, hWnd)
    window_minmax := WinGetMinMax(hWnd)
 ; debug("Style=" hex(WinGetStyle(hWnd)) ", ExStyle=" hex(WinGetExStyle(hWnd)))
-   monInfo.activeMonDetails(1)
-   mInfo := monInfo.getMonitorInfo(hWnd)
-   
-   ; Adjust so invisible border/shadow are excluded
-   borderOffset := WinGetBorderOffset(hWnd)
-   ; bo := borderOffset.Left
-   mInfo.Left -= borderOffset.L
-   mInfo.Width += borderOffset.L + borderOffset.R
-   mInfo.Height += borderOffset.T + borderOffset.B
    ; menu-resize based solution -
    ; https://autohotkey.com/boards/viewtopic.php?f=5&t=48520&p=216844#p216844
    ; WinMenuSelectItem, ahk_id %window_id%,,0&, Size
@@ -112,22 +102,15 @@ WindowMouseDragResize(button) {
             isResize := true
             flag := Resizeflag
             deltaX := mx - mx0, deltaY := my - my0
-            pt := wy, pb := wy + wh, pl := wy, pr := wy + ww
-            ; resize x
             If (xEdge > 0) {
-               ; right
-               pl := ww, ww += deltaX, pr := ww
+               ww += deltaX                ; right
             } Else If (xEdge < 0) {
-               ; left
-               pr := wx, wx += deltaX, pr := wx, ww -= deltaX
+               wx += deltaX, ww -= deltaX  ; left
             }
-            ; resize y
             If (yEdge > 0) {
-               ;bottom
-               pt := wh, wh += deltaY, pb := wh
+               wh += deltaY                ; bottom
             } Else If (yEdge < 0) {
-               ; top
-               pb := wy, wy += deltaY, pt := wy, wh -= deltaY
+               wy += deltaY, wh -= deltaY  ; top
             }
          }
          mx0 := mx, my0 := my

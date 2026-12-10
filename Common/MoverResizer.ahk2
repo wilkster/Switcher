@@ -92,6 +92,7 @@ WindowMouseDragResize(button) {
       ; Loop while button is down
       ;##########################
       While (GetKeyState(button, "P")) {
+         myGDI.WaitFrame()
          MouseGetPos(&mx, &my)
          If (mx = mx0 && my = my0) {
             ; don't tie up the CPU if no movement recently

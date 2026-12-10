@@ -356,6 +356,51 @@ Class myGDI {
    #DllLoad "Gdi32.dll"
 
    /**
+    * Flush all pending DWM composted rendering and wait for vertical sync &
+    * windows messages 
+    * Generally put this at the end of all updates
+    */
+   Static vSync() {
+      r := DllCall("Dwmapi\DwmFlush", "Int")
+      sleep(-1)
+      Return r
+   }
+   /**
+    * DCompositionWaitForCompositorClock (Windows 11), or 0 where Windows doesn't have it.
+    * dcomp.dll is loaded on first use (the first drag), not at startup.
+    * @returns {Ptr} function address, 0 if not available
+    */
+   Static FrameClock {
+      Get {
+         Static pWait := ""
+         If (pWait = "") {
+            hMod  := DllCall("LoadLibrary", "Str", "dcomp.dll", "Ptr")
+            pWait := hMod ? DllCall("GetProcAddress", "Ptr", hMod, "AStr", "DCompositionWaitForCompositorClock", "Ptr") : 0
+         }
+         Return pWait
+      }
+   }
+   /**
+    * Pace a drag or draw loop to the display. Call it at the top of the loop, before reading
+    * the mouse, so each frame shows the newest position. Windows 11: waits for the
+    * compositor's clock to tick (one update per composed frame, follows monitors with
+    * different or variable refresh rates), then handles waiting hotkeys and messages
+    * (Sleep(-1): the wait itself doesn't). Without the clock: Sleep(fallbackMs), as before.
+    * Windows 10 fallback to DwmFlush which will also wait for the frame sync
+    * @param {Integer} [timeout=33] - most ms to wait for a tick (the clock can idle when
+    *   nothing on screen changes)
+    * @returns {Integer} true if the compositor clock ticked
+    */
+   Static WaitFrame(timeout := 33) {
+      If (pWait := this.FrameClock)
+         res := DllCall(pWait, "UInt", 0, "Ptr", 0, "UInt", timeout, "UInt")
+      Else
+         res := DllCall("Dwmapi\DwmFlush", "Int")
+      
+      sleep(-1)
+      Return res == 0   ; WAIT_OBJECT_0 + 0 handles = the clock ticked, 0x102 = timeout
+   }
+   /**
     * Draw a border around a region using the specified brush.
     * @param {Integer} HDC Device context
     * @param {Integer} HRGN Region to frame

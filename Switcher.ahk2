@@ -318,7 +318,7 @@ swapPrevSibling(Direction := 1) {
 }
 
 IdleWatcher(*) {
-   If (A_TimeIdlePhysical > 30*60000) {
+   If (A_TimeIdlePhysical > 10*60000) {
       PruneMemory()
       ; debug("Switcher Empty Working Set")
    }

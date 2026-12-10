@@ -53,11 +53,22 @@ Global SETTINGS        := Object()
 
 SETTINGS.Path             := A_AppData . "\Switcher"
 SETTINGS.File             := SETTINGS.Path . "\Switcher.ini"
+; Numeric settings, edited in the settings file (takes effect on reload)
+NumSetting("MaxTitleLength", 95, 20, 300)   ; Max characters in a window title, sets the max list width
+NumSetting("Transparency", 250, 50, 255)    ; Switcher window opacity, 255 = opaque
+NumSetting(keyName, defVal, minVal, maxVal) {
+   global SETTINGS
+   val := IniRead(SETTINGS.File, "Settings", keyName, "")
+   If !IsInteger(val) {
+      val := defVal
+      ; Write the default so it shows up in the settings file
+      If !FileExist(SETTINGS.Path)
+         DirCreate(SETTINGS.Path)
+      IniWrite(val, SETTINGS.File, "Settings", keyName)
+   }
+   SETTINGS.%keyName% := Min(Max(Integer(val), minVal), maxVal)
+}
 ; Read Boolean settings and put on RMB Tray Menu
-; TODO - Add settings for
-; - maximum width
-; - Default transparency
-
 A_TrayMenu.Add()
 TraySetting("ExplorerPath", "Use Explorer full paths in Window list", true)
 TraySetting("ShowActiveDesktop", "Always show Desktop Icons in Window list", false)

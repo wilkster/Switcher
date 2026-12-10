@@ -135,6 +135,10 @@ Class clsTaskGUI {
 
    __new(tvObj, _wtkObj := 0) {
       Static iconPath := A_ScriptDir . "\Icons\"
+      Global SETTINGS
+      this.maxTitLen       := SETTINGS.MaxTitleLength
+      this.minTitLenPattern := "{:-" . Min(70, this.maxTitLen) . "}"   ; Min pad can't exceed max
+      this.guiTransparency := SETTINGS.Transparency
       this.wtkObj := _wtkObj
       monInfo.activeMonDetails(0)
 

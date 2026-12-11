@@ -85,6 +85,7 @@ Class clsTaskGUI {
    guiMargin  := 18	;1 pixel outer border + this margin on all for inner sides
    inTask     := 0
    usingMouse := 1
+   /** @type {LV_Colors} ListView with LV_Colors attached (see buildGui) */
    lvObj      := 0
    ; Cols for list viw
    indexTitle       := 1
@@ -190,7 +191,7 @@ Class clsTaskGUI {
    ; Called externally, bound tl Alt Tab keys. Move within the task list up/down
    ;----------------------------------------------------------------------------
    processAltTab() {
-      vIndex := this.clvObj.LasSelRow + (InStr(A_ThisHotkey, "+") ? -1 : 1)
+      vIndex := this.lvObj.LasSelRow + (InStr(A_ThisHotkey, "+") ? -1 : 1)
       vCount := this.lvObj.GetCount()
       ; debug("vIndex=" vIndex)
       ; Wrap if needed
@@ -212,7 +213,8 @@ Class clsTaskGUI {
    buildGui() {
 
       If (this.hasGUI) {
-         this.Gui.Destroy()
+         this.lvObj.Detach()   ; remove LV_Colors handlers and fonts
+         this.guiObj.Destroy()
          warning("Rebuilding GUI, did not expect to do this")
       }
       ; adding 'this' as last parameter makes onevent call a method vs global function
@@ -300,8 +302,8 @@ Class clsTaskGUI {
       ; NOTE - there are cases where losing focus we may not want to close the GUI
       ; this.guiObj.OnMessage(0x6, this.WM_ACTIVATE.Bind(this))
 
-      ; NOTE clvObj and lvObj could be merged into one class
-      this.clvObj := LV_Colors(this.lvObj) ; CLV
+      ; Make lvObj an LV_Colors listview (custom draw colors, hot tracking)
+      LV_Colors.Attach(this.lvObj)
       ; Override the selection highlight with different color and faster tracking to mouse
       this.ClvControls()  ; Set colors on the listview controls
 
@@ -314,25 +316,25 @@ Class clsTaskGUI {
    ; Enables hot tracking colors on a cell by cell basis
    ;----------------------------------------------------------------------
    ClvControls() {
-      ; this.clvObj.UpdateProps()
+      ; this.lvObj.UpdateProps()
       ; Set colors for each column, inlcuding hot track colors
       ; NOTE - If we specify a hot track background, by default non-highlight background will be used as cursor moves off item
 
       ; NOTE - listview hot tracking not working if this isn't called and ClvControls is called
-      this.clvObj.SelectionColors(clsTaskGUI.hlColor, "") ; CLV
+      this.lvObj.SelectionColors(clsTaskGUI.hlColor, "") ; CLV
       htBG := lumRGB(clsTaskGUI.bgColor, 20)   ; use background a little lighter
 
-      ; selBG := this.clvObj.BkClr  ; Selection of row won't color icons doing this since we are forcing default background
+      ; selBG := this.lvObj.BkClr  ; Selection of row won't color icons doing this since we are forcing default background
       ; "cE1E1D2"
       ; IDEA - these could be set in an ini file
       ;
-      this.clvObj.ColColor(this.indexTitle , , "ce8e8da", "cffffff")              ; Title color
-      this.clvObj.ColColor(this.indexState , , lumRGB("cffffff", -110), clsTaskGUI.fgColor, htBG) ; Min/Max/Normal Symbol
-      this.clvObj.ColColor(this.indexPin   , , "c2e74aa", "c64d3ff", htBG)        ; color of pin on top
-      this.clvObj.ColColor(this.indexMon   , , "ccb8353", "cffa264", htBG)        ; color for other monitor
-      this.clvObj.ColColor(this.indexDT    , , "c57aea8", "c97fffc", htBG)        ; color for other desktop
-      this.clvObj.ColColor(this.indexAssKey, , "c48c2d4", "c1dddfb", htBG)        ; color for assigned hotkey
-      this.clvObj.ColColor(this.indexClose , , "c9e3e3b", "cffffff", "cC4314B") ; Color for close symbol
+      this.lvObj.ColColor(this.indexTitle , , "ce8e8da", "cffffff")              ; Title color
+      this.lvObj.ColColor(this.indexState , , lumRGB("cffffff", -110), clsTaskGUI.fgColor, htBG) ; Min/Max/Normal Symbol
+      this.lvObj.ColColor(this.indexPin   , , "c2e74aa", "c64d3ff", htBG)        ; color of pin on top
+      this.lvObj.ColColor(this.indexMon   , , "ccb8353", "cffa264", htBG)        ; color for other monitor
+      this.lvObj.ColColor(this.indexDT    , , "c57aea8", "c97fffc", htBG)        ; color for other desktop
+      this.lvObj.ColColor(this.indexAssKey, , "c48c2d4", "c1dddfb", htBG)        ; color for assigned hotkey
+      this.lvObj.ColColor(this.indexClose , , "c9e3e3b", "cffffff", "cC4314B") ; Color for close symbol
    }
 
    ;----------------------------------------------------------------------------
@@ -359,7 +361,7 @@ Class clsTaskGUI {
          If (newSize != this.fontSize) {
             this.lvObj.SetFont("s" newSize, "Segoe UI Symbol")
             this.fontSize := newSize
-            this.clvObj.UpdateFont()
+            this.lvObj.UpdateFont()
          }
          ; debug("Calling lvPopulate")
          this.lvPopulate()
@@ -646,7 +648,7 @@ Class clsTaskGUI {
          selRow := rows > 1 ? 2 : 1 ; like Alt-Tab, second row if possible
       }
       this.lvObj.Modify(selRow, "Select Focus")
-      this.clvObj.UpdateSize(this.usingMouse, selRow) ;CLV
+      this.lvObj.UpdateSize(this.usingMouse, selRow) ;CLV
 
       ; This call can take 50ms or more to complete
       this.guiObj.Show("AutoSize X " GUI_x " Y " GUI_y)
@@ -655,9 +657,9 @@ Class clsTaskGUI {
          Round10Corners(this.guiObj, this.scale)
       }
       ; NOTE - "+Redraw" triggers the custom redraw action
-      this.lvObj.Opt("+Redraw")	; Do the redraw enable here due to CLV Related, Needed for clvObj to trigger (first time or after task switch only)
+      this.lvObj.Opt("+Redraw")	; Do the redraw enable here due to CLV Related, Needed for LV_Colors custom draw to trigger (first time or after task switch only)
       ; Save the column widths for later
-      this.clvObj.lockTitleWidth(this.indexTitle, 1)
+      this.lvObj.lockTitleWidth(this.indexTitle, 1)
       ; BUG - seem with a17+ need this twice for non default monitor
       ; Otherwise the GUI is sized incorrectly, have to leave the first one also
       if (A_ScreenDPI/96 != this.scale)
@@ -684,8 +686,8 @@ Class clsTaskGUI {
       this.tskViewObj.Populate(this.inTask, aWin, targetName)   ; Parent window needed for siblings/intask
       this.lvObj.Delete()
       this.lvPopulate()
-      this.clvObj.lockTitleWidth(this.indexTitle, 2)
-      this.clvObj.UpdateSize(this.usingMouse) ; CLV
+      this.lvObj.lockTitleWidth(this.indexTitle, 2)
+      this.lvObj.UpdateSize(this.usingMouse) ; CLV
 
       If ((rows := this.lvObj.GetCount()) > 0) {
          ; Adjust the height/width then autosize the surronding GUI
@@ -749,7 +751,7 @@ Class clsTaskGUI {
    ; Wrapper for cbLbSelect, called from bound hotkey
    ; Handle non-mouse mode along with mouse mode
    ;----------------------------------------------------------------------
-   lbSelectWrapper(lvColIdx, Key) => this.cbLbSelect(this.lvObj, this.clvObj.LasSelRow, lvColIdx)
+   lbSelectWrapper(lvColIdx, Key) => this.cbLbSelect(this.lvObj, this.lvObj.LasSelRow, lvColIdx)
    ;----------------------------------------------------------------------------
    ; Callback for the Window List GUI
    ; Only for the mouse selection
@@ -937,8 +939,8 @@ Class clsTaskGUI {
       ; If task list listview has focus, then grab index and set as active control
       If (FocusedControl = this.lvObj) {
          ; operate on the default listview
-         rNum := this.clvObj.LasSelRow
-         ; rNum :=  this.clvObj.lvRowCol().Row
+         rNum := this.lvObj.LasSelRow
+         ; rNum :=  this.lvObj.lvRowCol().Row
          taskId := this.winIDFromRow(rNum)
          ;moving this first may help
          this.closeGUI()

@@ -95,16 +95,6 @@ Class clsTaskView {
    RemoveAt(row) {
       this.arrayTasks.RemoveAt(row)
    }
-   ; waitForNextWindow(ms) {
-   ;    debug("Waiting up to " ms " ms")
-   ;    then := A_TickCount + ms
-   ;    this.flag := false
-   ;    while (A_TickCount < then AND this.flag == false) {
-   ;       debug("Loop count=" A_Index)
-   ;       Sleep(10)
-   ;    }
-   ; }
-
    ;===========================================================================================================
    ; Prior Window Functions
    ;===========================================================================================================

@@ -16,44 +16,54 @@
 ; sorting and rezising of columns dynamically, and to deactivate/activate the notification handler for NM_CUSTOMDRAW
 ; notifications (see below).
 ;
-; A message handler for NM_CUSTOMDRAW notifications will be activated for the specified ListView whenever a new
-; instance is created. If you want to temporarily disable coloring call MyInstance.ShowColors(False). This must
-; be done also before you try to destroy the instance. To enable it again, call MyInstance.ShowColors().
+; LV_Colors extends Gui.ListView. Gui.AddListView() always returns a plain Gui.ListView, so create the
+; control as usual and then call LV_Colors.Attach(lv), which swaps its base to LV_Colors and initializes it.
+; A message handler for NM_CUSTOMDRAW notifications is installed by Attach. Call lv.Detach() before destroying
+; the Gui to remove the handlers and free the fonts (__Delete would never run, the handlers hold a reference).
 ;
 ; To avoid the loss of Gui events and messages the message handler is set 'critical'. To prevent 'freezing' of the
 ; list-view or the whole GUI this script requires AHK v2.0.1+.
 ; ======================================================================================================================
-Class LV_Colors {
+Class LV_Colors extends Gui.ListView {
    ; ===================================================================================================================
-   ; __New()         Constructor - Create a new LV_Colors instance for the given ListView
-   ; Parameters:     HWND        -  ListView's HWND.
+   ; Attach()        Turn an existing ListView control into an LV_Colors control
+   ; Parameters:     LV          -  ListView control object (from Gui.AddListView)
    ;                 Optional ------------------------------------------------------------------------------------------
-   ;                 StaticMode  -  Static color assignment, i.e. the colors will be assigned permanently to the row
-   ;                                contents rather than to the row number.
-   ;                                Values:  True/False
-   ;                                Default: False
    ;                 NoSort      -  Prevent sorting by click on a header item.
    ;                                Values:  True/False
-   ;                                Default: False
+   ;                                Default: True
    ;                 NoSizing    -  Prevent resizing of columns.
    ;                                Values:  True/False
-   ;                                Default: False
+   ;                                Default: True
+   ; Return Value:   The same control, now an LV_Colors
    ; ===================================================================================================================
-   __New(LV, NoSort := true, NoSizing := true) {
+   /**
+    * Turn an existing ListView control into an LV_Colors control
+    * @param {Gui.ListView} LV ListView control object (from Gui.AddListView)
+    * @param {Integer} NoSort Prevent sorting by click on a header item
+    * @param {Integer} NoSizing Prevent resizing of columns
+    * @returns {LV_Colors} The same control, now an LV_Colors
+    */
+   Static Attach(LV, NoSort := true, NoSizing := true) {
       If (LV.Type != "ListView")
          Throw TypeError("LV_Colors requires a ListView control!", -1, LV.Type)
+      LV.base := this.Prototype
+      LV._InitColors(NoSort, NoSizing)
+      Return LV
+   }
+   ; ===================================================================================================================
+   ; _InitColors()   Called once by Attach (in place of a constructor)
+   ; NOTE - don't assign this.Hwnd, it is the control's read-only property
+   ; ===================================================================================================================
+   _InitColors(NoSort, NoSizing) {
       ; ----------------------------------------------------------------------------------------------------------------
       ; Set LVS_EX_DOUBLEBUFFER (0x010000) style to avoid drawing issues.
-      LV.Opt("+LV0x010000")
-      ; Get the header control
-      Local Header := SendMessage(0x101F, 0, 0, LV) ; LVM_GETHEADER
+      this.Opt("+LV0x010000")
       ; Set other properties
-      this.LV            := LV
-      this.HWND          := LV.HWND
-      this.Header        := Header
+      this.Header        := SendMessage(0x101F, 0, 0, this) ; LVM_GETHEADER
       this.SelColors     := false
-      this.RowCount      := LV.GetCount()
-      this.ColCount      := LV.GetCount("Col")
+      this.RowCount      := this.GetCount()
+      this.ColCount      := this.GetCount("Col")
       this.Rows          := Map()
       this.Rows.Capacity := this.RowCount
       this.Cols          := Map()
@@ -69,30 +79,44 @@ Class LV_Colors {
       this.NoSort(!!NoSort)
       this.NoSizing(!!NoSizing)
       ; Get the default colors
-      this.BkClr := SendMessage(0x1025, 0, 0, this.LV) ; LVM_GETTEXTBKCOLOR
-      this.TxClr := SendMessage(0x1023, 0, 0, this.LV) ; LVM_GETTEXTCOLOR
+      this.BkClr := SendMessage(0x1025, 0, 0, this) ; LVM_GETTEXTBKCOLOR
+      this.TxClr := SendMessage(0x1023, 0, 0, this) ; LVM_GETTEXTCOLOR
 
       this.lastRow := 1
       this.lastCol := 1
       this._HookCustomDraw() ; install callbacks
-      
+
       this.defFont :=0
       this.btnFont := 0
       this.selFont := 0
+      this.fontHeight := 0   ; height the btn/sel fonts were made for, per instance
       this.UpdateFont() ; default
       ; NOTE - needed since the WM_LBUTTONUP event doesn't work while in a "click"
-      this.LV.OnEvent("Click", this._cbLbSelect.Bind(this))
+      this.OnClickFunc := this._cbLbSelect.Bind(this)
+      this.OnEvent("Click", this.OnClickFunc)
       dlog("Create Listview Colors instance")
    }
    ; ===================================================================================================================
-   ; __Delete()      Destructor
+   ; Detach()        Remove message handlers and free fonts, call before the Gui is destroyed
    ; ===================================================================================================================
-   __Delete() {
+   Detach() {
       this._HookCustomDraw(false)
+      If this.HasOwnProp("OnClickFunc") {
+         this.OnEvent("Click", this.OnClickFunc, 0)
+         this.DeleteProp("OnClickFunc")
+      }
+      If (this.hotTracking) {
+         OnMessage(WM_LBUTTONDOWN, this.mouseFuncs[1], 0)
+         OnMessage(WM_MOUSEMOVE, this.mouseFuncs[2], 0)
+         OnMessage(WM_MOUSEWHEEL, this.mouseFuncs[3], 0)
+         this.mouseFuncs := ""
+         this.hotTracking := false
+      }
       if (this.btnFont)
          myGDI.DeleteObject(this.btnFont)
       if (this.selFont)
          myGDI.DeleteObject(this.selFont)
+      this.btnFont := this.selFont := this.fontHeight := 0
    }
    /**
     * Create a new smaller font to be used when pressing down on a button for visual effect
@@ -104,7 +128,6 @@ Class LV_Colors {
    UpdateFont(sizeButtonFactor:= 0.8, sizeSelTextFactor:=0.9) {
       ; Get current font information
       Static cFont             := stHFONT()
-      Static lastHeight        := 0      ; -32 by default (16 point)
       Static FW_REGULAR        := 400    ; default
       Static FW_BOLD           := 700
       ;      lfHeight           = -MulDiv(PointSize, GetDeviceCaps(hDC, LOGPIXELSY), 72);
@@ -112,9 +135,11 @@ Class LV_Colors {
       this.defFont := myGDI.getDefaultFont(this.HWND, cFont)
       ; cFont.DumpProperties("Listview Font")
       ; See if the font size changed from last time
-      if (cFont.cHeight != lastHeight) {
+      ; Height kept per instance (was Static), so a rebuilt listview still gets its own fonts
+      if (cFont.cHeight != this.fontHeight) {
          ; debug("Creating new font of height " cFont.cWeight)
-         lastHeight   := cFont.cHeight
+         lastHeight      := cFont.cHeight
+         this.fontHeight := lastHeight
          this.btnFont := makeFont(this.btnFont, Round(lastHeight * sizeButtonFactor)  , FW_REGULAR)
          this.selFont := makeFont(this.selFont, Round(lastHeight * sizeSelTextFactor) , FW_BOLD)
          ; Make the font and clean out old ones
@@ -136,7 +161,7 @@ Class LV_Colors {
    ; NOTE - this is kinda kludgy since selected/focus work differently if using mouse tracking
    ; ===================================================================================================================
    LasSelRow {
-      get => this.followMouse ? this.lastRow : this.LV.GetNext(0)
+      get => this.followMouse ? this.lastRow : this.GetNext(0)
    }
    ; ===================================================================================================================
    ; SelectionColors() Sets background and/or text color for selected rows.
@@ -175,8 +200,8 @@ Class LV_Colors {
          this.lastRow := defaultRow
          this.lastCol := defaultCol
       }
-      this.RowCount := this.LV.GetCount()
-      this.Colcount := this.LV.GetCount("Col")
+      this.RowCount := this.GetCount()
+      this.Colcount := this.GetCount("Col")
       this.followMouse := usingMouse
       ; Get the height of a single row
       rcalc := 10   ; remove header from calc
@@ -271,7 +296,7 @@ Class LV_Colors {
    NoSort(Apply := true) {
       If !(this.HWND)
          Return false
-      this.LV.Opt((Apply ? "+" : "-") . "NoSort")
+      this.Opt((Apply ? "+" : "-") . "NoSort")
       Return true
    }
    ; ===================================================================================================================
@@ -308,9 +333,9 @@ Class LV_Colors {
       Static NM_RELEASEDCAPTURE := -16
       If (Apply) && !this.HasOwnProp("OnNotifyFunc") {
          this.OnNotifyFunc := this._NM_CUSTOMDRAW.Bind(this)
-         this.LV.OnNotify(NM_CUSTOMDRAW, this.OnNotifyFunc)
+         this.OnNotify(NM_CUSTOMDRAW, this.OnNotifyFunc)
       } Else If !(Apply) && this.HasOwnProp("OnNotifyFunc") {
-         this.LV.OnNotify(NM_CUSTOMDRAW, this.OnNotifyFunc, 0)
+         this.OnNotify(NM_CUSTOMDRAW, this.OnNotifyFunc, 0)
          this.OnNotifyFunc := ""
          this.DeleteProp("OnNotifyFunc")
       }
@@ -322,9 +347,11 @@ Class LV_Colors {
    ;----------------------------------------------------------------------
    _hookMouseIfNeeded() {
       If ( NOT this.hotTracking) {
-         OnMessage(WM_LBUTTONDOWN, this._WM_MOUSEMOVE.Bind(this,,,,,1))
-         OnMessage(WM_MOUSEMOVE, this._WM_MOUSEMOVE.Bind(this,,,,,0))
-         OnMessage(WM_MOUSEWHEEL, this._WM_MOUSEWHEEL.Bind(this))
+         ; Keep the bound functions so Detach can remove them
+         this.mouseFuncs := [this._WM_MOUSEMOVE.Bind(this,,,,,1), this._WM_MOUSEMOVE.Bind(this,,,,,0), this._WM_MOUSEWHEEL.Bind(this)]
+         OnMessage(WM_LBUTTONDOWN, this.mouseFuncs[1])
+         OnMessage(WM_MOUSEMOVE, this.mouseFuncs[2])
+         OnMessage(WM_MOUSEWHEEL, this.mouseFuncs[3])
          this.hotTracking := true
       }
    }
@@ -405,7 +432,7 @@ Class LV_Colors {
       ; LData.Ptr := ptrNMLV
       ; 2.1 Alpha 9 capability to return object pointing to passed in address
       ; NOTE - Alpha 22, use  Ldata := stNMLVCUSTOMDRAW.At(ptrNMLV)
-      If !(this.HWND) || (hLV.hWnd != this.HWND) {
+      If (hLV.Hwnd != this.Hwnd) {
          Return CDRF_DODEFAULT
       }
       ; Ldata := StructFromPtr(stNMLVCUSTOMDRAW, ptrNMLV)
@@ -566,10 +593,10 @@ Class LV_Colors {
       Static lastWidth := Map()
       Switch stage {
          Case 1:
-            Loop this.LV.GetCount("Col")
+            Loop this.GetCount("Col")
                lastWidth[A_Index] := SendMessage(LVM_GETCOLUMNWIDTH, A_Index-1, 0, this.hWnd)
          Case 2:
-            Loop this.LV.GetCount("Col")
+            Loop this.GetCount("Col")
                if (lastWidth[A_Index] > 0)   ; allow hidden columns to freely open up
                   SendMessage(LVM_SETCOLUMNWIDTH, A_Index-1, lastWidth[A_Index], this.hWnd)
          Default:
